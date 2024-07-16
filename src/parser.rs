@@ -1,4 +1,5 @@
 use bitcoin_hashes::{sha256d, Hash};
+use serde::{Deserialize, Serialize};
 use std::io::{Cursor, Read, Write};
 
 #[derive(Debug, Clone)]
@@ -24,7 +25,7 @@ pub struct TxIn {
   pub sequence: u32,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TxOut {
   pub amount: u64,
   pub script_len: u64,
