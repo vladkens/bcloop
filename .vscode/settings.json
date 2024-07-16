@@ -1,0 +1,9 @@
+{
+  "[rust]": {
+    "editor.defaultFormatter": "rust-lang.rust-analyzer",
+    "editor.formatOnSave": true
+  },
+  "code-runner.executorMap": {
+    "rust": "cargo run -r --bin bcloop #$fileName",
+  },
+}
