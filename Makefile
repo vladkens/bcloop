@@ -12,7 +12,7 @@ endef
 
 deploy:
 	@rsync -arc --delete-after --exclude 'target' ./ $(HOST):/data/bcloop
-	$(call EXEC,cd /data/bcloop; cargo run -r)
+	$(call EXEC,cd /data/bcloop; cargo build -r; ./target/release/bcloop)
 
 sync:
 	@rsync -arc --exclude 'target' $(HOST):/data/bcloop/misc/ ./misc/
