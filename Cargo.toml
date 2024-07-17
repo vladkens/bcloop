@@ -19,10 +19,9 @@ non_camel_case_types = "allow"
 bincode = "1.3.3"
 bitcoin_hashes = "0.14.0"
 csv = "1.3.0"
-futures = "0.3.30"
 hashbrown = {version = "0.14.5", features = ["serde"]}
 hex = "0.4.3"
 indicatif = "0.17.8"
 rayon = "1.10.0"
 serde = { version = "1.0.204", features = ["serde_derive"] }
-tokio = { version = "1.0", features = ["full"] }
+thousands = "0.2.0"
