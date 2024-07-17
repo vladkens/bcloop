@@ -129,46 +129,35 @@ pub fn get_blocks_chan(blocks_info: Arc<Vec<BlockInfo>>) -> mpsc::Receiver<(Bloc
   let cpu_count = std::thread::available_parallelism().unwrap().get() * 2;
   let (tx, rx) = mpsc::sync_channel(cpu_count);
 
-  std::thread::spawn(move || {
+  let cur_idx = Arc::new(Mutex::new(0));
+  let res_idx = Arc::new((Mutex::new(0), Condvar::new()));
+  for _ in 0..cpu_count {
     let blocks_info = blocks_info.clone();
-    let cur_idx = Arc::new(Mutex::new(0));
-    let res_idx = Arc::new((Mutex::new(0), Condvar::new()));
+    let cur_idx = cur_idx.clone();
+    let res_idx = res_idx.clone();
+    let tx = tx.clone();
 
-    let mut handles = vec![];
-    for _ in 0..cpu_count {
-      let blocks_info = blocks_info.clone();
-      let cur_idx = cur_idx.clone();
-      let res_idx = res_idx.clone();
-      let tx = tx.clone();
+    std::thread::spawn(move || loop {
+      let mut cur_idx_lock = cur_idx.lock().unwrap();
+      let idx = *cur_idx_lock;
+      *cur_idx_lock += 1;
+      drop(cur_idx_lock);
 
-      let handle = std::thread::spawn(move || loop {
-        let mut cur_idx_lock = cur_idx.lock().unwrap();
-        let idx = *cur_idx_lock;
-        *cur_idx_lock += 1;
-        drop(cur_idx_lock);
+      if idx >= blocks_info.len() {
+        break;
+      }
 
-        if idx >= blocks_info.len() {
-          break;
-        }
+      let info = &blocks_info[idx];
+      let block = read_block(info).unwrap();
 
-        let info = &blocks_info[idx];
-        let block = read_block(info).unwrap();
+      let (res_idx_lock, cvar) = &*res_idx;
+      let mut start = cvar.wait_while(res_idx_lock.lock().unwrap(), |x| idx != *x).unwrap();
 
-        let (res_idx_lock, cvar) = &*res_idx;
-        let mut start = cvar.wait_while(res_idx_lock.lock().unwrap(), |x| idx != *x).unwrap();
-
-        tx.send((block, info.block_len)).unwrap();
-        *start += 1;
-        cvar.notify_all();
-      });
-
-      handles.push(handle);
-    }
-
-    for handle in handles {
-      handle.join().unwrap();
-    }
-  });
+      tx.send((block, info.block_len)).unwrap();
+      *start += 1;
+      cvar.notify_all();
+    });
+  }
 
   rx
 }
