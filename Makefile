@@ -10,9 +10,8 @@ define EXEC
 	ssh -tt $(HOST) 'source ~/.profile; cd /data/bcloop; $(1)'
 endef
 
-deploy:
-	@rsync -arc --delete-after --exclude 'target' ./ $(HOST):/data/bcloop
-	$(call EXEC,cd /data/bcloop; cargo build -r; ./target/release/bcloop)
-
 sync:
-	@rsync -arc --exclude 'target' $(HOST):/data/bcloop/misc/ ./misc/
+	@rsync -arc --delete-after --exclude 'target' ./ $(HOST):/data/bcloop
+
+deploy: sync
+	$(call EXEC,cd /data/bcloop; cargo build -r; ./target/release/bcloop)

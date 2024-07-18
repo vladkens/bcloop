@@ -3,7 +3,16 @@ use std::io::{Cursor, Read, Write};
 use bitcoin_hashes::{sha256d, Hash};
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone)]
+pub fn hex_256(&data: &[u8; 32]) -> String {
+  let mut tmp = data.clone();
+  // reverse bytes order
+  for i in 0..16 {
+    (tmp[i], tmp[31 - i]) = (tmp[31 - i], tmp[i])
+  }
+  hex::encode(tmp)
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TxIn {
   pub prev_tx: [u8; 32],
   pub prev_idx: u32,
@@ -19,7 +28,7 @@ pub struct TxOut {
   pub script_pub: Vec<u8>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Tx {
   pub txid: [u8; 32], // non blockchain field
   pub segwit: bool,   // non blockchain field
@@ -31,7 +40,7 @@ pub struct Tx {
   pub lock_time: u32,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Block {
   pub height: u32,          // non blockchain field
   pub block_hash: [u8; 32], // non blockchain field

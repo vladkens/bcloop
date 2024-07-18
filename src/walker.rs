@@ -39,7 +39,7 @@ fn get_dat_files(datadir: &str) -> WithError<Vec<String>> {
   Ok(files)
 }
 
-pub fn get_blocks_info(datadir: &str) -> WithError<Arc<Vec<BlockInfo>>> {
+pub fn get_blocks_info(datadir: &str) -> WithError<Vec<BlockInfo>> {
   let files = get_dat_files(datadir)?;
 
   let items = files.into_par_iter().map(|file| -> WithError<Vec<([u8; 32], BlockInfo)>> {
@@ -100,7 +100,6 @@ pub fn get_blocks_info(datadir: &str) -> WithError<Arc<Vec<BlockInfo>>> {
     next_hash = block.block_hash;
   }
 
-  let ordered_items = Arc::new(ordered_items);
   Ok(ordered_items)
 }
 
