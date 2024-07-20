@@ -12,6 +12,10 @@ path = "src/lib.rs"
 name = "bcloop"
 path = "src/main.rs"
 
+[profile.release]
+panic = "abort"
+strip = false
+
 [lints.rust]
 unused = "allow"
 non_camel_case_types = "allow"

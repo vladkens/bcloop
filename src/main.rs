@@ -43,7 +43,12 @@ fn main() -> WithError<()> {
     height.separate_with_commas()
   );
 
-  let blocks_info = Arc::new(blocks_info[height as usize..].to_vec());
+  let blocks_info = match height {
+    0 => blocks_info, // 0 means no blocks processed yet
+    _ => blocks_info[(height as usize + 1)..].to_vec(),
+  };
+  let blocks_info = Arc::new(blocks_info);
+
   let pbar = get_pbar(blocks_info.clone());
   let rx = get_blocks_chan(blocks_info.clone());
   while let Ok(rs) = rx.recv() {
@@ -67,7 +72,7 @@ fn main() -> WithError<()> {
       }
     }
 
-    if txos.pending_len() >= 25_000_000 {
+    if txos.pending_len() >= 20_000_000 {
       pbar.set_message(format!("{block_msg} Checkpoint..."));
       pbar.tick();
       let (elapsed, diff) = txos.dump_all()?;

@@ -129,7 +129,7 @@ impl XStore {
     }
 
     let stime = std::time::Instant::now();
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(2).build()?;
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build()?;
     let (max_height, size_diff) = pool.install(|| self.dump_all_internal())?;
 
     self.height_last = max_height;
@@ -157,7 +157,7 @@ impl XStore {
         };
 
         let addr = addr.hex();
-        wtr.serialize((height, txo_id, idx, amount, addr, script))?;
+        wtr.serialize((height, txid, txidx, amount, addr, script))?;
       }
     }
 
