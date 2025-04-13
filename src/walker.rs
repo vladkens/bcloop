@@ -1,14 +1,13 @@
-use core::task;
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
-use std::sync::{mpsc, Mutex};
 use std::sync::{Arc, Condvar};
+use std::sync::{Mutex, mpsc};
 
-use bitcoin_hashes::{sha256d, Hash};
+use bitcoin_hashes::{Hash, sha256d};
 use rayon::prelude::*;
 
-use crate::parser::{decode_block, Block};
 use crate::WithError;
+use crate::parser::{Block, decode_block};
 
 #[derive(Debug, Clone)]
 pub struct BlockInfo {
@@ -85,8 +84,8 @@ pub fn get_blocks_info(datadir: &str) -> WithError<Vec<BlockInfo>> {
     Ok(blocks)
   });
 
-  let items = items.map(|x| x.unwrap_or(Vec::new())).flatten().collect::<Vec<_>>();
-  let items: HashMap<[u8; 32], BlockInfo> = HashMap::from_iter(items.into_iter());
+  let items = items.map(|x| x.unwrap_or_default()).flatten().collect::<Vec<_>>();
+  let items: HashMap<[u8; 32], BlockInfo> = HashMap::from_iter(items);
 
   let mut height = 0;
   let mut next_hash = [0u8; 32];
@@ -136,32 +135,34 @@ pub fn get_blocks_chan(blocks_info: Arc<Vec<BlockInfo>>) -> mpsc::Receiver<(Bloc
     let res_idx = res_idx.clone();
     let tx = tx.clone();
 
-    std::thread::spawn(move || loop {
-      let mut cur_idx_lock = cur_idx.lock().unwrap();
-      let idx = *cur_idx_lock;
-      *cur_idx_lock += 1;
-      drop(cur_idx_lock);
+    std::thread::spawn(move || {
+      loop {
+        let mut cur_idx_lock = cur_idx.lock().unwrap();
+        let idx = *cur_idx_lock;
+        *cur_idx_lock += 1;
+        drop(cur_idx_lock);
 
-      if idx >= blocks_info.len() {
-        break;
-      }
-
-      let info = &blocks_info[idx];
-      let block = read_block(info).unwrap();
-      let block = match read_block(info) {
-        Ok(b) => b,
-        Err(e) => {
-          eprintln!("Error reading block #{} from {}: {}", info.height, info.file, e);
-          panic!("Error reading block {}", info.height);
+        if idx >= blocks_info.len() {
+          break;
         }
-      };
 
-      let (res_idx_lock, cvar) = &*res_idx;
-      let mut start = cvar.wait_while(res_idx_lock.lock().unwrap(), |x| idx != *x).unwrap();
+        let info = &blocks_info[idx];
+        let block = read_block(info).unwrap();
+        let block = match read_block(info) {
+          Ok(b) => b,
+          Err(e) => {
+            eprintln!("Error reading block #{} from {}: {}", info.height, info.file, e);
+            panic!("Error reading block {}", info.height);
+          }
+        };
 
-      tx.send((block, info.block_len)).unwrap();
-      *start += 1;
-      cvar.notify_all();
+        let (res_idx_lock, cvar) = &*res_idx;
+        let mut start = cvar.wait_while(res_idx_lock.lock().unwrap(), |x| idx != *x).unwrap();
+
+        tx.send((block, info.block_len)).unwrap();
+        *start += 1;
+        cvar.notify_all();
+      }
     });
   }
 

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use bcloop::{get_blocks_chan, get_blocks_info, BlockInfo, WithError, XStore};
-use bitcoin_hashes::{sha256, Hash};
+use bcloop::{BlockInfo, WithError, XStore, get_blocks_chan, get_blocks_info};
+use bitcoin_hashes::{Hash, sha256};
 use rayon::prelude::*;
 use thousands::Separable;
 
@@ -25,7 +25,7 @@ fn main() -> WithError<()> {
   let out_csv = std::env::args().nth(2).unwrap_or("utxos.csv".to_string());
   let out_csv = std::path::absolute(&out_csv)?.to_str().unwrap().to_string();
 
-  let bc_hash = sha256::Hash::hash(&bc_dir.as_bytes()).to_byte_array();
+  let bc_hash = sha256::Hash::hash(bc_dir.as_bytes()).to_byte_array();
   let tmp_dir = format!("/tmp/bcloop-{}", hex::encode(&bc_hash[0..2]));
 
   let mut txos = XStore::new(&tmp_dir);

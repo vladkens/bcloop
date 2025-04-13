@@ -6,7 +6,7 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use thousands::Separable;
 
-use crate::{parse_addr, parser::hex_256, AddrType, WithError};
+use crate::{AddrType, WithError, parse_addr, parser::hex_256};
 
 pub type TxoId = ([u8; 32], u32);
 
@@ -28,7 +28,7 @@ pub struct XStore {
 
 impl XStore {
   pub fn new(temp_dir: &str) -> Self {
-    let bkt_bits = 3 as u8; // 2^3 = 8
+    let bkt_bits = 3_u8; // 2^3 = 8
     let capacity = 2usize.pow(bkt_bits as u32);
 
     let mut txo_buckets = Vec::with_capacity(capacity);
@@ -86,7 +86,6 @@ impl XStore {
 
   fn dump_all_internal(&mut self) -> WithError<(u32, i64)> {
     let items = (0..self.txo_buckets.len())
-      .into_iter()
       .map(|idx| {
         let txo_bucket = std::mem::replace(&mut self.txo_buckets[idx], HashMap::new());
         let txi_bucket = std::mem::replace(&mut self.txi_buckets[idx], HashSet::new());
@@ -100,7 +99,7 @@ impl XStore {
       let (tmp_file, mut tmp_dict) = self.get_temp_dict(idx);
 
       let was_size = tmp_dict.len();
-      tmp_dict.extend(txos.into_iter());
+      tmp_dict.extend(txos);
 
       for txo_id in txis.iter() {
         tmp_dict.remove(txo_id);

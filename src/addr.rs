@@ -1,4 +1,4 @@
-use bitcoin_hashes::{ripemd160, sha256, Hash};
+use bitcoin_hashes::{Hash, ripemd160, sha256};
 
 fn hash_160(data: &[u8]) -> [u8; 20] {
   ripemd160::Hash::hash(&sha256::Hash::hash(data).to_byte_array()).to_byte_array()

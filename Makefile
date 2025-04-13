@@ -1,6 +1,15 @@
 run:
 	cargo build -r && ./target/release/bcloop
 
+fix:
+	cargo fix --allow-dirty --allow-staged
+	cargo +nightly fmt
+
+lint:
+	cargo +nightly fmt --check
+	cargo clippy --workspace --all-targets --all-features -- -D warnings
+	cargo check --workspace --release --locked
+
 update:
 	cargo upgrade -i
 

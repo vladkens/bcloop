@@ -1,10 +1,10 @@
 use std::io::{Cursor, Read, Write};
 
-use bitcoin_hashes::{sha256d, Hash};
+use bitcoin_hashes::{Hash, sha256d};
 use serde::{Deserialize, Serialize};
 
 pub fn hex_256(&data: &[u8; 32]) -> String {
-  let mut tmp = data.clone();
+  let mut tmp = data;
   // reverse bytes order
   for i in 0..16 {
     (tmp[i], tmp[31 - i]) = (tmp[31 - i], tmp[i])
@@ -159,22 +159,21 @@ fn decode_tx(cur: &mut Cursor<Vec<u8>>) -> Tx {
   let lock_time = read_u32(cur);
   let pos_end = cur.position() as usize;
 
-  let txid;
   let raw = cur.get_ref();
 
-  if segwit {
+  let txid = if segwit {
     let io_size = pos_seg - pos_beg - 6;
     let mut bin = vec![0u8; 4 + io_size + 4];
     bin[0..4].copy_from_slice(&raw[pos_beg..pos_beg + 4]);
     bin[4..4 + io_size].copy_from_slice(&raw[(pos_beg + 6)..(pos_beg + 6) + io_size]);
     bin[(4 + io_size)..(4 + io_size + 4)].copy_from_slice(&raw[pos_end - 4..pos_end]);
-    txid = sha256d::Hash::hash(&bin).to_byte_array();
+    sha256d::Hash::hash(&bin).to_byte_array()
   } else {
     let io_size = pos_end - pos_beg;
     let mut bin = vec![0u8; io_size];
     bin.copy_from_slice(&raw[pos_beg..pos_end]);
-    txid = sha256d::Hash::hash(&bin).to_byte_array();
-  }
+    sha256d::Hash::hash(&bin).to_byte_array()
+  };
 
   Tx { txid, segwit, version, in_count, inputs, out_count, outputs, lock_time }
 }
