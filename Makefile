@@ -1,6 +1,9 @@
 run:
 	cargo build -r && ./target/release/bcloop
 
+update:
+	cargo upgrade -i
+
 # -----------------------------------------------------------------------------
 
 HOST=user@mele.local
@@ -14,4 +17,4 @@ sync:
 	@rsync -arc --delete-after --exclude 'target' ./ $(HOST):/data/bcloop
 
 deploy: sync
-	$(call EXEC,cd /data/bcloop; cargo build -r; ./target/release/bcloop)
+	$(call EXEC,cd /data/bcloop; cargo run -r /data/volumes/btc/blocks)

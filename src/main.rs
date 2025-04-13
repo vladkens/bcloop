@@ -19,7 +19,7 @@ fn main() -> WithError<()> {
   let cpu_count = std::thread::available_parallelism()?.get();
   rayon::ThreadPoolBuilder::new().num_threads(cpu_count * 2).build_global()?;
 
-  let bc_dir = std::env::args().nth(1).unwrap_or("/data/volumes/btc/blocks".to_string());
+  let bc_dir = std::env::args().nth(1).expect("Usage: bcloop <bc_dir> [<out_csv>]");
   let bc_dir = std::path::absolute(&bc_dir)?.to_str().unwrap().to_string();
 
   let out_csv = std::env::args().nth(2).unwrap_or("utxos.csv".to_string());

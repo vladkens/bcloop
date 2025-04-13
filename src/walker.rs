@@ -148,6 +148,13 @@ pub fn get_blocks_chan(blocks_info: Arc<Vec<BlockInfo>>) -> mpsc::Receiver<(Bloc
 
       let info = &blocks_info[idx];
       let block = read_block(info).unwrap();
+      let block = match read_block(info) {
+        Ok(b) => b,
+        Err(e) => {
+          eprintln!("Error reading block #{} from {}: {}", info.height, info.file, e);
+          panic!("Error reading block {}", info.height);
+        }
+      };
 
       let (res_idx_lock, cvar) = &*res_idx;
       let mut start = cvar.wait_while(res_idx_lock.lock().unwrap(), |x| idx != *x).unwrap();
