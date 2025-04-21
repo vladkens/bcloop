@@ -1,19 +1,18 @@
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
-use std::sync::{Arc, Condvar};
-use std::sync::{Mutex, mpsc};
+use std::sync::{Arc, Condvar, Mutex, mpsc};
 
-use bitcoin_hashes::{Hash, sha256d};
 use rayon::prelude::*;
 
-use crate::WithError;
 use crate::parser::{Block, decode_block};
+use crate::{WithError, sha256d};
 
 #[derive(Debug, Clone)]
 pub struct BlockInfo {
   pub file: Arc<String>,
   pub height: u32,
   pub block_hash: [u8; 32],
+  pub prev_block: [u8; 32],
   pub block_pos: u64,
   pub block_len: u32,
 }
@@ -38,10 +37,58 @@ fn get_dat_files(datadir: &str) -> WithError<Vec<String>> {
   Ok(files)
 }
 
+fn tx_from_hex(s: &str) -> WithError<[u8; 32]> {
+  Ok(hex::decode(s)?.as_slice().try_into()?)
+}
+
+fn get_ordered_chain(
+  items: &HashMap<[u8; 32], Vec<BlockInfo>>,
+  prev_hash: &[u8; 32],
+  cur_height: u32,
+) -> Vec<BlockInfo> {
+  let mut chain = Vec::new();
+  let mut prev_hash = *prev_hash;
+  let mut cur_height = cur_height;
+
+  while let Some(blocks) = items.get(&prev_hash) {
+    match blocks.len() {
+      0 => break,
+      1 => {
+        let mut block = blocks[0].clone();
+        block.height = cur_height;
+        chain.push(block);
+      }
+      _ => {
+        // two or more blocks with the same hash, only longest chain is valid
+        // when we found longest chain, we can join it with the current chain
+        let mut longest_chain = Vec::new();
+        for block in blocks {
+          let mut block = block.clone();
+          block.height = cur_height;
+
+          let mut tmp_chain = get_ordered_chain(items, &block.block_hash, cur_height + 1);
+          tmp_chain.insert(0, block);
+
+          if tmp_chain.len() > longest_chain.len() {
+            longest_chain = tmp_chain;
+          }
+        }
+
+        chain.extend(longest_chain);
+      }
+    }
+
+    prev_hash = chain.last().unwrap().block_hash;
+    cur_height = chain.last().unwrap().height + 1;
+  }
+
+  chain
+}
+
 pub fn get_blocks_info(datadir: &str) -> WithError<Vec<BlockInfo>> {
   let files = get_dat_files(datadir)?;
 
-  let items = files.into_par_iter().map(|file| -> WithError<Vec<([u8; 32], BlockInfo)>> {
+  let items = files.into_par_iter().map(|file| -> WithError<Vec<BlockInfo>> {
     const HEADER_SIZE: usize = 4 + 4 + 80; // magic + block_len + block_hdr
     let mut buf = BufReader::with_capacity(HEADER_SIZE, std::fs::File::open(&file)?);
     let mut pos: u64 = 0;
@@ -74,29 +121,46 @@ pub fn get_blocks_info(datadir: &str) -> WithError<Vec<BlockInfo>> {
 
       pos = block_pos + block_len as u64;
 
-      let block_hash = sha256d::Hash::hash(&block_hdr).to_byte_array();
-      let prev_block = sha256d::Hash::from_slice(&block_hdr[4..36]).unwrap().to_byte_array();
+      let mut block_hash = sha256d(&block_hdr);
+      let mut prev_block: [u8; 32] = block_hdr[4..36].try_into()?;
 
-      let info = BlockInfo { file: file.clone(), height: 0, block_hash, block_pos, block_len };
-      blocks.push((prev_block, info));
+      // big endian to little endian
+      block_hash.reverse();
+      prev_block.reverse();
+
+      blocks.push(BlockInfo {
+        file: file.clone(),
+        height: 0,
+        block_hash,
+        block_pos,
+        block_len,
+        prev_block,
+      });
     }
 
     Ok(blocks)
   });
 
   let items = items.map(|x| x.unwrap_or_default()).flatten().collect::<Vec<_>>();
-  let items: HashMap<[u8; 32], BlockInfo> = HashMap::from_iter(items);
+  let items = items.iter().fold(HashMap::new(), |mut map, (block)| {
+    map.entry(block.prev_block).or_insert_with(Vec::new).push(block.clone());
+    map
+  });
 
-  let mut height = 0;
-  let mut next_hash = [0u8; 32];
-  let mut ordered_items = Vec::<BlockInfo>::with_capacity(items.len());
+  let prev_hash = [0u8; 32]; // genesis block hash
+  let ordered_items = get_ordered_chain(&items, &prev_hash, 0);
 
-  while let Some(block) = items.get(&next_hash) {
-    ordered_items.push(block.clone());
-    ordered_items.last_mut().unwrap().height = height;
-
-    height += 1;
-    next_hash = block.block_hash;
+  // verify
+  let mut prev_hash = prev_hash;
+  let mut cur_height = 0;
+  for block in &ordered_items {
+    let a = hex::encode(prev_hash);
+    let b = hex::encode(block.prev_block);
+    assert_eq!(cur_height, block.height, "cur_height mismatch at {}", cur_height);
+    assert_eq!(a, b, "prev_hash mismatch at {}", cur_height);
+    prev_hash = block.block_hash.clone();
+    cur_height += 1;
+    // println!("{:6} {}", block.height, hex::encode(block.block_hash));
   }
 
   Ok(ordered_items)
@@ -159,7 +223,7 @@ pub fn get_blocks_chan(blocks_info: Arc<Vec<BlockInfo>>) -> mpsc::Receiver<(Bloc
         let (res_idx_lock, cvar) = &*res_idx;
         let mut start = cvar.wait_while(res_idx_lock.lock().unwrap(), |x| idx != *x).unwrap();
 
-        tx.send((block, info.block_len)).unwrap();
+        tx.send((block, info.block_len)).expect("Failed to send block");
         *start += 1;
         cvar.notify_all();
       }

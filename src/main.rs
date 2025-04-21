@@ -1,99 +1,110 @@
 use std::sync::Arc;
 
-use bcloop::{BlockInfo, WithError, XStore, get_blocks_chan, get_blocks_info};
-use bitcoin_hashes::{Hash, sha256};
+use bcloop::{BlockInfo, WithError, get_blocks_chan, get_blocks_info, sha256};
+use fxhash::{FxHashMap as HashMap, FxHashSet as HashSet};
 use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
+use store::{Store, TxoKey, TxoVal};
 use thousands::Separable;
 
-fn get_pbar(blocks_info: Arc<Vec<BlockInfo>>) -> indicatif::ProgressBar {
-  let size = blocks_info.iter().map(|b| b.block_len as u64).sum();
-  let pbar = indicatif::ProgressBar::new(size);
-  let pfmt = "{wide_msg} {decimal_bytes} / {decimal_total_bytes} ~ {elapsed} < {eta} ~ {decimal_bytes_per_sec}";
-  pbar.set_style(indicatif::ProgressStyle::with_template(pfmt).unwrap());
-  // pbar.enable_steady_tick(std::time::Duration::from_millis(500));
-  pbar
+mod store;
+
+fn checkpoint(pbar: &indicatif::ProgressBar, cache: &mut Store, msg: String, height: u32) {
+  let (txo, txi) = (cache.pending_txo(), cache.pending_txi());
+  if txo + txi == 0 {
+    return;
+  }
+
+  pbar.set_message(format!("{msg} | flushing..."));
+  pbar.println(format!(
+    ">> Block {} | {} ~ {}",
+    height.separate_with_commas(),
+    txo.separate_with_commas(),
+    txi.separate_with_commas()
+  ));
+
+  let stime = std::time::Instant::now();
+  cache.dump(pbar);
+
+  pbar.println(format!(
+    ">> Block {} flushed in {:.1}s",
+    height.separate_with_commas(),
+    stime.elapsed().as_secs_f64()
+  ));
 }
+
+const GB: usize = 1024 * 1024 * 1024;
+const MEM_LIMIT: usize = 4 * GB;
 
 fn main() -> WithError<()> {
   // when one core doing I/O, the other core can do the processing
   let cpu_count = std::thread::available_parallelism()?.get();
   rayon::ThreadPoolBuilder::new().num_threads(cpu_count * 2).build_global()?;
 
-  let bc_dir = std::env::args().nth(1).expect("Usage: bcloop <bc_dir> [<out_csv>]");
-  let bc_dir = std::path::absolute(&bc_dir)?.to_str().unwrap().to_string();
+  let blocks_dir = std::env::args().nth(1).expect("Usage: bcloop <bc_dir> [<out_csv>]");
+  let blocks_dir = std::path::absolute(&blocks_dir)?.to_str().unwrap().to_string();
 
   let out_csv = std::env::args().nth(2).unwrap_or("utxos.csv".to_string());
   let out_csv = std::path::absolute(&out_csv)?.to_str().unwrap().to_string();
 
-  let bc_hash = sha256::Hash::hash(bc_dir.as_bytes()).to_byte_array();
-  let tmp_dir = format!("/tmp/bcloop-{}", hex::encode(&bc_hash[0..2]));
-
-  let mut txos = XStore::new(&tmp_dir);
-  let height = txos.get_last_height();
-
-  println!("Reading blocks from: {}", bc_dir);
-  println!("Writing UTXOs to: {} | Using temp dir: {}", out_csv, tmp_dir);
+  let stime = std::time::Instant::now();
+  print!("Loading blocks from {} ~ ", blocks_dir);
+  let blocks_dat = get_blocks_info(&blocks_dir)?;
+  let blocks_len = blocks_dat.len();
+  println!("Blocks: {} ({:.1}s)", blocks_len.separate_with_commas(), stime.elapsed().as_secs_f64());
 
   let stime = std::time::Instant::now();
-  let blocks_info = get_blocks_info(&bc_dir)?;
-  println!(
-    "Found {} blocks in {:.1}s | Restore from height: {}",
-    blocks_info.len().separate_with_commas(),
-    stime.elapsed().as_secs_f64(),
-    height.separate_with_commas()
-  );
+  let store_dir = format!(".bcloop-{}", hex::encode(&sha256(blocks_dir.as_bytes())[0..2]));
+  let store_dir = std::env::current_dir().map(|x| x.join(store_dir))?.to_str().unwrap().to_string();
+  print!("Loading store from {} ~ ", store_dir);
+  let mut store = Store::open(&store_dir, MEM_LIMIT)?;
+  let top_block = store.last_checkpoint();
+  println!("Height: {} ({:.1}s)", top_block.separate_with_commas(), stime.elapsed().as_secs_f64());
 
-  let blocks_info = match height {
-    0 => blocks_info, // 0 means no blocks processed yet
-    _ => blocks_info[(height as usize + 1)..].to_vec(),
-  };
-  let blocks_info = Arc::new(blocks_info);
+  let was_size = blocks_dat[0..=top_block as usize].iter().map(|b| b.block_len as u64).sum::<u64>();
+  let all_size = blocks_dat.iter().map(|b| b.block_len as u64).sum::<u64>();
+  let pbar = indicatif::ProgressBar::new(all_size);
+  let pfmt = "{wide_msg} {decimal_bytes} / {decimal_total_bytes} ~ {elapsed} < {eta} ~ {decimal_bytes_per_sec}";
+  pbar.set_style(indicatif::ProgressStyle::with_template(pfmt).unwrap());
+  pbar.inc(was_size as u64);
 
-  let pbar = get_pbar(blocks_info.clone());
-  let rx = get_blocks_chan(blocks_info.clone());
-  while let Ok(rs) = rx.recv() {
-    let (block, block_len) = rs;
-    let block_msg = format!("Block {}", block.height.separate_with_commas());
-    pbar.set_message(format!("{block_msg} Q: {}", txos.pending_len().separate_with_commas()));
-    pbar.inc(block_len as u64);
+  let chan = get_blocks_chan(Arc::new(if top_block > 0 {
+    blocks_dat[(top_block as usize + 1)..].to_vec()
+  } else {
+    blocks_dat
+  }));
 
-    for tx in block.txs.iter() {
+  while let Ok((blk, blk_size)) = chan.recv() {
+    let msg = format!(
+      "{} / {} | Chkpt: {} | Q: {}",
+      blk.height.separate_with_commas(),
+      blocks_len.separate_with_commas(),
+      store.last_checkpoint().separate_with_commas(),
+      (store.pending_txo() + store.pending_txi()).separate_with_commas()
+    );
+    pbar.set_message(msg.clone());
+    pbar.inc(blk_size as u64);
+
+    if !store.can_take(blk.txs.len(), blk.txs.len()) {
+      checkpoint(&pbar, &mut store, msg.clone(), blk.height);
+    }
+
+    for tx in blk.txs.iter() {
       for (idx, txo) in tx.outputs.iter().enumerate() {
-        let obj = bcloop::TxoObj {
-          height: block.height,
-          amount: txo.amount,
-          script: txo.script_pub.clone(),
-        };
-        txos.add((tx.txid, idx as u32), obj);
+        let key = TxoKey { txid: tx.txid, idx: idx as u32 };
+        let val = TxoVal { height: blk.height, amount: txo.amount, script: txo.script_pub.clone() };
+        store.add(key, val);
       }
 
       for txi in tx.inputs.iter() {
-        txos.del((txi.prev_tx, txi.prev_idx));
+        let key = TxoKey { txid: txi.prev_tx, idx: txi.prev_idx };
+        store.del(key);
       }
-    }
-
-    if txos.pending_len() >= 20_000_000 {
-      pbar.set_message(format!("{block_msg} Checkpoint..."));
-      pbar.tick();
-      let (elapsed, diff) = txos.dump_all()?;
-      pbar.println(format!("Dumped in {:.1}s | Diff: {}", elapsed, diff.separate_with_commas()));
     }
   }
 
-  let (elapsed, diff) = txos.dump_all()?;
-  pbar.println(format!("Dumped in {:.1}s | Diff: {}", elapsed, diff.separate_with_commas()));
+  checkpoint(&pbar, &mut store, "Final flush".to_string(), blocks_len as u32);
   pbar.finish();
-
-  let blocks_processed = txos.get_last_height() - height;
-  println!(
-    "Processed {} blocks in {:.1}s",
-    blocks_processed.separate_with_commas(),
-    stime.elapsed().as_secs_f64()
-  );
-
-  let stime = std::time::Instant::now();
-  txos.dump_to_csv(&out_csv)?;
-  println!("Dumped to CSV in {:.1}s", stime.elapsed().as_secs_f64());
 
   Ok(())
 }

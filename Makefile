@@ -2,7 +2,7 @@ run:
 	cargo build -r && ./target/release/bcloop
 
 fix:
-	cargo fix --allow-dirty --allow-staged
+	cargo +nightly fix --allow-dirty --allow-staged
 	cargo +nightly fmt
 
 lint:

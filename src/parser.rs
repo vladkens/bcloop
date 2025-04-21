@@ -1,7 +1,8 @@
 use std::io::{Cursor, Read, Write};
 
-use bitcoin_hashes::{Hash, sha256d};
 use serde::{Deserialize, Serialize};
+
+use crate::sha256d;
 
 pub fn hex_256(&data: &[u8; 32]) -> String {
   let mut tmp = data;
@@ -17,7 +18,7 @@ pub struct TxIn {
   pub prev_tx: [u8; 32],
   pub prev_idx: u32,
   pub script_len: u64,
-  pub script_sig: Vec<u8>,
+  pub script_sig: Box<[u8]>,
   pub sequence: u32,
 }
 
@@ -25,7 +26,7 @@ pub struct TxIn {
 pub struct TxOut {
   pub amount: u64,
   pub script_len: u64,
-  pub script_pub: Vec<u8>,
+  pub script_pub: Box<[u8]>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -95,11 +96,11 @@ fn read_256(cur: &mut Cursor<Vec<u8>>) -> [u8; 32] {
   hash
 }
 
-fn read_vec(cur: &mut Cursor<Vec<u8>>, len: u64) -> Vec<u8> {
+fn read_vec(cur: &mut Cursor<Vec<u8>>, len: u64) -> Box<[u8]> {
   let mut vec = vec![0; len as usize];
   std::io::Read::read_exact(cur, &mut vec).unwrap();
   assert_eq!(len, vec.len() as u64, "read_vec: {} != {}", len, vec.len());
-  vec
+  vec.into_boxed_slice()
 }
 
 fn decode_txi(cur: &mut Cursor<Vec<u8>>) -> TxIn {
@@ -167,12 +168,12 @@ fn decode_tx(cur: &mut Cursor<Vec<u8>>) -> Tx {
     bin[0..4].copy_from_slice(&raw[pos_beg..pos_beg + 4]);
     bin[4..4 + io_size].copy_from_slice(&raw[(pos_beg + 6)..(pos_beg + 6) + io_size]);
     bin[(4 + io_size)..(4 + io_size + 4)].copy_from_slice(&raw[pos_end - 4..pos_end]);
-    sha256d::Hash::hash(&bin).to_byte_array()
+    sha256d(&bin)
   } else {
     let io_size = pos_end - pos_beg;
     let mut bin = vec![0u8; io_size];
     bin.copy_from_slice(&raw[pos_beg..pos_end]);
-    sha256d::Hash::hash(&bin).to_byte_array()
+    sha256d(&bin)
   };
 
   Tx { txid, segwit, version, in_count, inputs, out_count, outputs, lock_time }
