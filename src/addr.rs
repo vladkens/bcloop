@@ -26,7 +26,7 @@ impl AddrType {
 
 // https://bitcoin.stackexchange.com/a/91091
 // https://learnmeabitcoin.com/technical/script/
-pub fn parse_addr(s: &Vec<u8>) -> AddrType {
+pub fn parse_addr(s: &[u8]) -> AddrType {
   match s {
     s if s.len() == 25 && s[0] == 0x76 && s[1] == 0xA9 && s[2] == 0x14 && s[24] == 0xAC => {
       AddrType::P2PKH(s[3..23].try_into().unwrap())

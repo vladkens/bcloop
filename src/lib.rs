@@ -5,7 +5,7 @@ pub use addr::{AddrType, parse_addr};
 use sha2::Digest;
 pub use walker::{BlockInfo, get_blocks_chan, get_blocks_info};
 
-pub type WithError<T> = Result<T, Box<dyn std::error::Error + Sync + Send>>;
+pub type WithError<T = ()> = Result<T, Box<dyn std::error::Error + Sync + Send>>;
 
 pub fn sha256(data: &[u8]) -> [u8; 32] {
   let mut hasher = sha2::Sha256::new();

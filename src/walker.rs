@@ -180,19 +180,21 @@ fn read_block(info: &BlockInfo) -> WithError<Block> {
   );
 
   let mut cur = std::io::Cursor::new(data);
-  let mut block = decode_block(&mut cur);
+  let mut block = decode_block(&mut cur)
+    .expect(&format!("Error decoding block {} from {}", info.height, info.file));
 
   block.height = info.height;
-  block.block_hash = info.block_hash; // todo: no clone?
+  block.block_hash = info.block_hash;
   Ok(block)
 }
 
-pub fn get_blocks_chan(blocks_info: Arc<Vec<BlockInfo>>) -> mpsc::Receiver<(Block, u32)> {
+pub fn get_blocks_chan(blocks_info: Arc<[BlockInfo]>) -> mpsc::Receiver<(Block, u32)> {
   let cpu_count = std::thread::available_parallelism().unwrap().get() * 2;
   let (tx, rx) = mpsc::sync_channel(cpu_count);
 
   let cur_idx = Arc::new(Mutex::new(0));
   let res_idx = Arc::new((Mutex::new(0), Condvar::new()));
+
   for _ in 0..cpu_count {
     let blocks_info = blocks_info.clone();
     let cur_idx = cur_idx.clone();
@@ -211,12 +213,10 @@ pub fn get_blocks_chan(blocks_info: Arc<Vec<BlockInfo>>) -> mpsc::Receiver<(Bloc
         }
 
         let info = &blocks_info[idx];
-        let block = read_block(info).unwrap();
         let block = match read_block(info) {
           Ok(b) => b,
           Err(e) => {
-            eprintln!("Error reading block #{} from {}: {}", info.height, info.file, e);
-            panic!("Error reading block {}", info.height);
+            panic!("Error reading block {} from {}: {}", info.height, info.file, e);
           }
         };
 
