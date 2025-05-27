@@ -1,10 +1,7 @@
-use std::process::CommandArgs;
-use std::sync::Arc;
-
-use bcloop::{BlockInfo, WithError, get_blocks_chan, get_blocks_info};
 use clap::{Parser, Subcommand};
+use utxodump::{WithError, utxodump, utxohex160};
 
-mod cmds;
+mod utxodump;
 
 #[derive(Subcommand)]
 enum Commands {
@@ -15,8 +12,7 @@ enum Commands {
     /// Output file for the UTXO dump
     outfile: String,
   },
-  /// Print all 160-bit addresses
-  Print160 {
+  Utxo160 {
     /// Path to the UTXO file
     utxofile: String,
   },
@@ -24,7 +20,7 @@ enum Commands {
 
 /// Blockchain utility tool
 #[derive(Parser)]
-#[command(name = "bcloop", version = "1.0")]
+#[command(name = "bcloop")]
 struct Cli {
   #[command(subcommand)]
   command: Commands,
@@ -36,10 +32,9 @@ fn main() -> WithError {
   rayon::ThreadPoolBuilder::new().num_threads(cpu_count * 2).build_global()?;
 
   let cli = Cli::parse();
-
   match cli.command {
-    Commands::Utxodump { blocks_dir, outfile } => cmds::utxodump(&blocks_dir, &outfile)?,
-    Commands::Print160 { utxofile } => cmds::print_160(&utxofile)?,
+    Commands::Utxodump { blocks_dir, outfile } => utxodump(&blocks_dir, &outfile)?,
+    Commands::Utxo160 { utxofile } => utxohex160(&utxofile)?,
   }
 
   Ok(())
