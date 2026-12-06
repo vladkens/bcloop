@@ -1,4 +1,5 @@
-use std::io::{Cursor, Read, Result, Write};
+// Copyright (c) vladkens | MIT License | https://github.com/vladkens/bcloop
+//! Hashes and the hash an output script pays to.
 
 use sha2::Digest;
 
@@ -31,7 +32,7 @@ pub fn hash160(data: &[u8]) -> [u8; 20] {
 pub enum AddrType {
   P2PKH([u8; 20]),  // DUP HASH160 0x14 <hash160> EQUALVERIFY CHECKSIG
   P2SH([u8; 20]),   // HASH160 0x14 <hash160> EQUAL
-  P2PK([u8; 20]),   // 0x41 <pubkey> CHECKSIG
+  P2PK([u8; 20]),   // 0x41 <pubkey> CHECKSIG or 0x21 <compressed pubkey> CHECKSIG
   P2WPKH([u8; 20]), // 0x00 0x14 <hash160>
   P2WSH([u8; 20]),  // 0x00 0x20 <hash256>
   Unknown,
@@ -65,6 +66,10 @@ impl AddrType {
         AddrType::P2PK(hash160(s[1..66].as_ref()))
       }
 
+      s if s.len() == 35 && s[0] == 0x21 && s[34] == 0xAC => {
+        AddrType::P2PK(hash160(s[1..34].as_ref()))
+      }
+
       s if s.len() == 22 && s[0] == 0x00 && s[1] == 0x14 => {
         AddrType::P2WPKH(s[2..22].try_into().unwrap())
       }
@@ -72,6 +77,38 @@ impl AddrType {
       s if s.len() == 34 && s[0] == 0x00 && s[1] == 0x20 => AddrType::P2WSH(rmd160(&s[2..34])),
 
       _ => AddrType::Unknown,
+    }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn addr_types() {
+    // hash160 of the genesis pubkey and of the compressed generator point (BIP-173's example)
+    let genesis = "62e907b15cbf27d5425399ebf6f0fb50ebb88f18";
+    let gen_pt = "751e76e8199196d454941c45d1b3a323f1433bd6";
+    let genesis_pk = "04678afdb0fe5548271967f1a67130b7105cd6a828e03909a67962e0ea1f61deb649f6bc3f4cef38c4f35504e51ec112de5c384df7ba0b8d578a4c702b6bf11d5f";
+    let gen_pk = "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
+    let wsh = "1863143c14c5166804bd19203356da136c985678cd4d27a1b8c6329604903262";
+    let wsh_rmd = hex::encode(rmd160(&hex::decode(wsh).unwrap()));
+
+    let cases = [
+      (format!("76a914{genesis}88ac"), genesis),
+      (format!("a914{genesis}87"), genesis),
+      (format!("41{genesis_pk}ac"), genesis),
+      (format!("21{gen_pk}ac"), gen_pt),
+      (format!("0014{gen_pt}"), gen_pt),
+      (format!("0020{wsh}"), &wsh_rmd),
+      (format!("5120{wsh}"), ""),
+      ("6a0548656c6c6f".to_string(), ""),
+      (String::new(), ""),
+    ];
+
+    for (script, hash) in cases {
+      assert_eq!(AddrType::load(&hex::decode(&script).unwrap()).hex(), hash, "{script}");
     }
   }
 }

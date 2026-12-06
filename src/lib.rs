@@ -1,3 +1,6 @@
+// Copyright (c) vladkens | MIT License | https://github.com/vladkens/bcloop
+//! Reads Bitcoin-like blockchains from a node's blk*.dat files, block by block in chain order.
+
 mod bcreader;
 mod bcutils;
 mod bcwalker;
