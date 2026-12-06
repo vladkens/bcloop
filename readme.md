@@ -23,6 +23,8 @@ cargo install bcloop
 bcloop utxodump /path/to/blockchain/blocks output.csv
 ```
 
+The `addr` column holds the hash160 of P2PKH and P2WPKH outputs. To search these addresses with [ecloop](https://github.com/vladkens/ecloop), build a bloom filter from it with `ecloop blf-gen`, see [Generating bloom filter](https://github.com/vladkens/ecloop#generating-bloom-filter).
+
 ## Library usage
 
 ```sh
