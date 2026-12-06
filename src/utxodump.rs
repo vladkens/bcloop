@@ -74,11 +74,6 @@ pub fn utxodump(blocks_dir: &str, outfile: &str) -> WithError {
   let blocks_dir = blocks_dir.to_str().unwrap().to_string();
   let outfile = std::env::current_dir()?.join(outfile).to_str().unwrap().to_string();
 
-  // passes append to the file
-  if std::fs::exists(&outfile)? {
-    std::fs::remove_file(&outfile)?;
-  }
-
   println!("Loading blocks from: {}", blocks_dir);
   println!("Output file: {}", outfile);
 
@@ -87,6 +82,14 @@ pub fn utxodump(blocks_dir: &str, outfile: &str) -> WithError {
   let walker = BcWalker::from_dir(&blocks_dir)?;
   let blocks_len = walker.blocks_count();
   println!("Blocks: {} ({:.1}s)", blocks_len.separate_with_commas(), stime.elapsed().as_secs_f64());
+  if blocks_len == 0 {
+    return Err(format!("no blocks in {blocks_dir}").into());
+  }
+
+  // passes append to the file
+  if std::fs::exists(&outfile)? {
+    std::fs::remove_file(&outfile)?;
+  }
 
   let pbar = get_pbar(walker.bc_size());
 
