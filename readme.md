@@ -7,7 +7,7 @@ A Bitcoin-like blockchain parser for local nodes, written in pure Rust. It parse
 - Pure Rust implementation with no LevelDB dependency
 - Memory-efficient design that works on machines where UTXO HashMaps can't fit into RAM
 - Parallel processing for faster data extraction
-- Direct parsing of blockchain `.dat` files (ordered blocks)
+- Direct parsing of blockchain `.dat` files (ordered blocks), obfuscated ones of Bitcoin Core 28+ too
 - CSV output format for easy integration with analysis tools
 - Multi-blockchain support
 
@@ -39,7 +39,7 @@ let walker = BcWalker::from_dir("/path/to/blockchain/blocks")?;
 
 let chan = walker.get_chan();
 while let Ok((blk, blk_size)) = chan.recv() {
-  println!("Block {} have {} txs", block.height, block.txs.len());
+  println!("Block {} has {} txs", blk.height, blk.txs.len());
 
   for tx in blk.txs.iter() {
     for txo in tx.outputs.iter() { /* Process txo data... */ }

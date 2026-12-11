@@ -1,6 +1,8 @@
+target/
+.worktrees/
+.claude/
 .DS_Store
 _notes.txt
-target/
 internal/
 misc/
 data/

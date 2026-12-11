@@ -1,14 +1,27 @@
-run:
-	cargo build -r && ./target/release/bcloop
+.PHONY: prepare check test build update clean
 
-lint:
-	cargo +nightly fix --allow-dirty --allow-staged
+LINT := uv run --script https://raw.githubusercontent.com/vladkens/lint/main/rust.py
+
+prepare:
 	cargo +nightly fmt
+	$(LINT) fix
+	cargo clippy --all-targets --fix --allow-dirty --allow-staged
 
 check:
 	cargo +nightly fmt --check
-	cargo clippy --workspace --all-targets --all-features -- -D warnings
-	cargo check --workspace --release --locked
+	cargo clippy --all-targets -- -D warnings
+	$(LINT)
+
+test:
+	cargo test
+
+build:
+	cargo build --release
+	ls -lh target/release/bcloop
 
 update:
-	cargo upgrade -i
+	cargo upgrade --incompatible
+	cargo update
+
+clean:
+	cargo clean

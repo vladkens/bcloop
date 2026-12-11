@@ -1,3 +1,6 @@
+// Copyright (c) vladkens | MIT License | https://github.com/vladkens/bcloop
+//! bcloop CLI: the unspent outputs of a node's blk*.dat files to CSV.
+
 use clap::{Parser, Subcommand};
 use utxodump::{WithError, utxodump, utxohex160};
 
